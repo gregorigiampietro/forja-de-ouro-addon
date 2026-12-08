@@ -38,4 +38,5 @@ o último erro.
 - `ForjaDeOuro/Recargas.lua` é gerado a partir do catálogo do site (não edite à mão).
 - `luajit tests/run.lua` roda os testes com a API do jogo simulada, inclusive os valores "secretos" que o cliente
   do Forever devolve em luta e em masmorra.
-- Cada tag `vX.Y.Z` publica uma versão (a Action monta o zip e o `release.json` que o WowUp lê).
+- Cada versão é um release com o zip e o `release.json` (`"flavor": "forever"`), que o WowUp lê para saber que o
+  pacote é do Forever.
