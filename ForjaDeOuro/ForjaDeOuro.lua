@@ -16,7 +16,8 @@
 --   version = 2, addon = "1.1.0" (versão que gravou),
 --   chars[GUID] = {
 --     name, addon, at = time() da última leitura,
---     items  = { [item] = { has = true, ready = time() em que fica pronto (0 = pronto), seen = time() } },
+--     items  = { [item] = { has = true, ready = time() em que fica pronto (0 = pronto), seen = time(),
+--                           raw = { [momento] = "o que o jogo respondeu nessa leitura" } } },
 --     spells = { [feitiço] = time() em que fica pronto },  -- só as que estão correndo
 --   },
 --   erro = { msg, at, addon },  -- último erro do próprio addon
@@ -63,39 +64,49 @@ local function Busy()
 end
 
 -- GetTime conta desde que o PC ligou, em milissegundos de 32 bits: se a recarga começou antes de
--- reiniciar o PC, o jogo devolve o início "estourado", 2^32 ms depois do real.
+-- reiniciar o PC, o jogo devolve o início "estourado", 2^32 ms depois do real (ou negativo).
 local WRAP = 2 ^ 32 / 1000
 
--- Segundos que faltam (0 = pronto) a partir do início e da duração; nil se veio secreto.
+-- Segundos que faltam (0 = pronto) a partir do início e da duração. Sem número, não sabemos: nil
+-- (e true se veio secreto), nunca "pronto". A 1.1.0 respondia "pronto" e apagava a recarga guardada.
 local function Left(start, duration)
-  if Secret(start) or Secret(duration) then return nil end
-  if type(start) ~= "number" or type(duration) ~= "number" then return 0 end
-  if start <= 0 or duration <= 2 then return 0 end -- (até 2 s é só o tempo global de lançamento)
+  if Secret(start) or Secret(duration) then return nil, true end
+  if type(start) ~= "number" or type(duration) ~= "number" then return nil, false end
+  if start == 0 or duration <= 2 then return 0 end -- (até 2 s é só o tempo global de lançamento)
   local now = GetTime()
   if start - now > WRAP / 2 then start = start - WRAP end
   return math.max(0, start + duration - now)
 end
 
--- Recarga de item: segundos que faltam, ou nil se o jogo não respondeu ou respondeu em segredo
-local function ItemCooldownLeft(item)
-  local get = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
-  if not get then return nil end
-  local ok, start, duration = pcall(get, item)
-  if ok then return Left(start, duration) end
+-- O que o jogo respondeu na leitura em curso de um item: vai para o arquivo, para conferência
+local trace
+local function Show(v)
+  if Secret(v) then return "secreto" end
+  if type(v) == "number" then return string.format("%.1f", v) end
+  return tostring(v)
+end
+local function Note(what, a, b)
+  if trace then trace[#trace + 1] = what .. "=" .. Show(a) .. "/" .. Show(b) end
 end
 
--- Recarga de receita: segundos que faltam; nil e true quando o jogo guarda segredo
-local function SpellCooldownLeft(spell)
+-- Recarga de receita: segundos que faltam; nil se o jogo não respondeu, e true se guardou segredo
+local function SpellCooldownLeft(spell, note)
   local should = C_Secrets and C_Secrets.ShouldSpellCooldownBeSecret
   if should then
     local ok, secret = pcall(should, spell)
-    if ok and (Secret(secret) or secret == true) then return nil, true end
+    if ok and (Secret(secret) or secret == true) then
+      if note then Note("feitico", "segredo", nil) end
+      return nil, true
+    end
   end
   local ok, start, duration
   if C_Spell and C_Spell.GetSpellCooldown then
     local info
     ok, info = pcall(C_Spell.GetSpellCooldown, spell)
-    if not ok or type(info) ~= "table" or (issecrettable and issecrettable(info)) then return nil, false end
+    if not ok or type(info) ~= "table" or (issecrettable and issecrettable(info)) then
+      if note then Note("feitico", "sem resposta", nil) end
+      return nil, false
+    end
     start, duration = info.startTime, info.duration
   elseif GetSpellCooldown then
     ok, start, duration = pcall(GetSpellCooldown, spell)
@@ -103,8 +114,27 @@ local function SpellCooldownLeft(spell)
   else
     return nil, false
   end
-  local left = Left(start, duration)
-  return left, left == nil
+  if note then Note("feitico", start, duration) end
+  return Left(start, duration)
+end
+
+-- Recarga de item: segundos que faltam, pela pergunta do item e pela do feitiço que ele lança. Vale
+-- a maior (uma das duas pode vir vazia ou zerada); nil se nenhuma respondeu, e true se foi segredo.
+local function ItemCooldownLeft(item, spell)
+  local left, secret
+  local get = (C_Container and C_Container.GetItemCooldown) or GetItemCooldown
+  if get then
+    local ok, start, duration = pcall(get, item)
+    if ok then
+      Note("item", start, duration)
+      left, secret = Left(start, duration)
+    else
+      Note("item", "erro", nil)
+    end
+  end
+  local bySpell, spellSecret = SpellCooldownLeft(spell, true)
+  if bySpell and (left == nil or bySpell > left) then left = bySpell end
+  return left, left == nil and (secret or spellSecret) == true
 end
 
 local function HasItem(item)
@@ -117,7 +147,8 @@ end
 local pending = false -- uma leitura ficou para depois (luta ou resposta secreta)
 
 -- Lê as recargas deste personagem para o ForjaDeOuroDB. Em luta, só anota que ficou para depois.
-local function Read()
+-- `moment`: quando a leitura acontece (entrada, uso, depois, saida, forja).
+local function Read(moment)
   if Busy() then pending = true return end
   if type(ForjaDeOuroDB) ~= "table" then return end
   local guid = UnitGUID("player")
@@ -132,15 +163,22 @@ local function Read()
   local missed = false
 
   c.items = c.items or {}
-  for item in pairs(R.items) do
+  for item, spell in pairs(R.items) do
     local e = c.items[item] or {}
     if HasItem(item) then e.has = true end -- (fica marcado: guardar no banco não tira de você)
-    local left = ItemCooldownLeft(item)
+    trace = {}
+    local left, secret = ItemCooldownLeft(item, spell)
+    e.raw = type(e.raw) == "table" and e.raw or {}
+    e.raw[moment or "?"] = table.concat(trace, " ") .. " agora=" .. Show(GetTime())
+    trace = nil
     if left == nil then
-      missed = true -- (sem resposta: fica a leitura anterior)
-    else
-      e.ready = left > 0 and (now + math.floor(left + 0.5)) or 0
-      e.seen = now
+      if secret then missed = true end -- (sem resposta: fica a leitura anterior)
+    elseif left > 0 then
+      e.ready, e.seen = now + math.floor(left + 0.5), now
+    elseif (e.ready or 0) <= now then
+      -- "Pronto" só vale quando a recarga guardada já venceu: ela não acaba antes da hora, então
+      -- um zero com a recarga ainda correndo é o jogo sem resposta (fica a leitura anterior)
+      e.ready, e.seen = 0, now
     end
     -- Só guarda o item de quem tem ou já usou (recarga correndo)
     if e.has or (e.ready or 0) > now then c.items[item] = e else c.items[item] = nil end
@@ -191,12 +229,12 @@ end
 
 -- Uma leitura daqui a pouco (vários pedidos seguidos viram uma só)
 local scheduled = false
-local function Soon(delay)
+local function Soon(delay, moment)
   if scheduled or off then return end
   scheduled = true
   C_Timer.After(delay, function()
     scheduled = false
-    Safe(Read)
+    Safe(Read, moment)
   end)
 end
 
@@ -218,19 +256,19 @@ local function OnEvent(_, event, ...)
     end
   elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
     local _, _, spell = ...
-    if not Secret(spell) and WATCH[spell] then Soon(1) end -- (a recarga começa junto com o lançamento)
+    if not Secret(spell) and WATCH[spell] then Soon(1, "uso") end -- (a recarga começa junto com o lançamento)
   elseif event == "PLAYER_ENTERING_WORLD" then
     WatchCasts(not (InCombatLockdown and InCombatLockdown()))
-    Soon(3)
+    Soon(3, "entrada")
   elseif event == "PLAYER_REGEN_DISABLED" then
     WatchCasts(false)
   elseif event == "PLAYER_REGEN_ENABLED" then
     WatchCasts(true)
-    if pending then Soon(2) end
+    if pending then Soon(2, "depois") end
   elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
-    if pending then Soon(2) end -- (o Read confere de novo se ainda há restrição)
+    if pending then Soon(2, "depois") end -- (o Read confere de novo se ainda há restrição)
   elseif event == "PLAYER_LOGOUT" then
-    Read() -- (na hora: o jogo grava o arquivo logo depois)
+    Read("saida") -- (na hora: o jogo grava o arquivo logo depois)
   end
 end
 
@@ -262,7 +300,7 @@ end
 
 local function Report()
   local busy = Busy()
-  if not busy then Safe(Read) end
+  if not busy then Safe(Read, "forja") end
   local db = type(ForjaDeOuroDB) == "table" and ForjaDeOuroDB or {}
   local guid = UnitGUID("player")
   local c = (not Secret(guid) and type(guid) == "string" and db.chars) and db.chars[guid] or nil

@@ -166,6 +166,7 @@ test("resposta secreta fora da luta (masmorra) não apaga a leitura anterior", f
   w.advance(3.1)
   local salt, arcanite, seen = w.char().items[SALT_ITEM].ready, w.char().spells[ARCANITE], w.char().items[SALT_ITEM].seen
   w.itemCd[SALT_ITEM] = "secret"
+  w.spellSecret[SALT_SPELL] = true
   for _, spell in ipairs(w.env.ForjaDeOuro_Recargas.spells) do w.spellSecret[spell] = true end
   local spellCalls = w.calls.GetSpellCooldown
   w.fire("PLAYER_ENTERING_WORLD", false, false)
@@ -232,6 +233,117 @@ test("sair do jogo em luta não lê; fora da luta lê na hora", function()
   w.combat = false
   w.fire("PLAYER_LOGOUT")
   near(w.char().items[SALT_ITEM].ready, w.now() + 71 * H, "lido ao sair")
+end)
+
+--- Mundo logado em que o Salt Shaker acabou de ser usado e a recarga foi lida.
+local function saltUsed()
+  local w = loggedIn()
+  w.itemCd[SALT_ITEM] = { w.clock, 71 * H }
+  w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", SALT_SPELL)
+  w.advance(1.1)
+  return w, w.char().items[SALT_ITEM].ready, w.char().items[SALT_ITEM].seen
+end
+
+-- 09/12: o site mostrou o Salt Shaker livre com a recarga correndo. A 1.1.0 lia "o jogo não
+-- respondeu" como "pronto" e apagava, na saída do jogo, a recarga lida no uso.
+test("jogo sem resposta ao sair não vira pronto: fica a recarga lida no uso", function()
+  local w, ready, seen = saltUsed()
+  w.advance(600)
+  w.itemCd[SALT_ITEM] = "nil"
+  w.spellCd[SALT_SPELL] = "nil"
+  w.fire("PLAYER_LOGOUT")
+  eq(w.char().items[SALT_ITEM].ready, ready, "recarga mantida")
+  eq(w.char().items[SALT_ITEM].seen, seen, "hora da leitura mantida")
+end)
+
+test("jogo sem resposta não afirma que o item está pronto (a hora da leitura não anda)", function()
+  local w = loggedIn()
+  local seen = w.char().items[SALT_ITEM].seen
+  w.advance(600)
+  w.itemCd[SALT_ITEM] = "nil"
+  w.spellCd[SALT_SPELL] = "nil"
+  w.fire("PLAYER_LOGOUT")
+  eq(w.char().items[SALT_ITEM].ready, 0, "pronto, como na última resposta")
+  eq(w.char().items[SALT_ITEM].seen, seen, "hora da leitura mantida")
+end)
+
+test("item sem resposta do jogo não deixa leitura pendente para sempre", function()
+  local w = W.new()
+  w.bag[SALT_ITEM] = 1
+  w.itemCd[SALT_ITEM] = "nil"
+  w.spellCd[SALT_SPELL] = "nil"
+  w.load(ADDON_DIR)
+  w.fire("PLAYER_ENTERING_WORLD", true, false)
+  w.advance(3.1)
+  eq(w.char().items[SALT_ITEM].has, true, "tem o item")
+  eq(w.char().items[SALT_ITEM].ready, nil, "nada afirmado sem resposta")
+  local before = w.cooldownCalls()
+  w.fire("PLAYER_REGEN_ENABLED")
+  w.advance(5)
+  eq(w.cooldownCalls(), before, "nova leitura sem motivo")
+end)
+
+test("resposta de pronto não apaga a recarga que ainda corre (ela não acaba antes da hora)", function()
+  local w, ready, seen = saltUsed()
+  w.advance(600)
+  w.itemCd[SALT_ITEM] = nil -- o jogo passa a responder 0, 0
+  w.fire("PLAYER_LOGOUT")
+  eq(w.char().items[SALT_ITEM].ready, ready, "recarga mantida")
+  eq(w.char().items[SALT_ITEM].seen, seen, "hora da leitura mantida")
+end)
+
+test("recarga guardada que já venceu aceita a resposta de pronto", function()
+  local guid = "Player-6925-004CCFF5"
+  local saved = { version = 2, chars = { [guid] = { name = "Tião", at = 1795990000, spells = {}, items = { [SALT_ITEM] = { has = true, seen = 1795990000, ready = 1795999000 } } } } }
+  local w = W.new({ saved = saved })
+  w.bag[SALT_ITEM] = 1
+  w.load(ADDON_DIR)
+  w.fire("PLAYER_ENTERING_WORLD", true, false)
+  w.advance(3.1)
+  eq(w.char().items[SALT_ITEM].ready, 0, "pronto")
+  eq(w.char().items[SALT_ITEM].seen, w.now(), "visto agora")
+end)
+
+test("recarga que começou antes de o PC ligar, com início negativo, não vira pronto", function()
+  local w = W.new()
+  w.bag[SALT_ITEM] = 1
+  w.itemCd[SALT_ITEM] = { -50000, 71 * H }
+  w.load(ADDON_DIR)
+  w.fire("PLAYER_ENTERING_WORLD", true, false)
+  w.advance(3.1)
+  near(w.char().items[SALT_ITEM].ready, w.now() + 71 * H - 51003.1, "pronto em")
+end)
+
+test("o feitiço do item responde quando a pergunta do item vem vazia ou zerada", function()
+  for _, item in ipairs({ "nil", "zero" }) do
+    local w = W.new()
+    w.bag[SALT_ITEM] = 1
+    w.itemCd[SALT_ITEM] = item == "nil" and "nil" or nil
+    w.spellCd[SALT_SPELL] = { 900, 71 * H }
+    w.load(ADDON_DIR)
+    w.fire("PLAYER_ENTERING_WORLD", true, false)
+    w.advance(3.1)
+    near(w.char().items[SALT_ITEM].ready, w.now() + 71 * H - 103.1, "pronto em (item " .. item .. ")")
+  end
+end)
+
+test("guarda o que o jogo respondeu na entrada, no uso e na saída", function()
+  local w = W.new()
+  w.bag[SALT_ITEM] = 1
+  w.itemCd[SALT_ITEM] = { 900, 71 * H }
+  w.load(ADDON_DIR)
+  w.fire("PLAYER_ENTERING_WORLD", true, false)
+  w.advance(3.1)
+  w.fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", SALT_SPELL)
+  w.advance(1.1)
+  w.itemCd[SALT_ITEM] = "nil"
+  w.spellCd[SALT_SPELL] = "secret"
+  w.fire("PLAYER_LOGOUT")
+  local raw = w.char().items[SALT_ITEM].raw
+  truthy(type(raw) == "table", "respostas guardadas")
+  truthy(raw.entrada and raw.entrada:find("item=900.0/255600.0 feitico=0.0/0.0 agora=1003.0", 1, true), "entrada: " .. tostring(raw.entrada))
+  truthy(raw.uso and raw.uso:find("item=900.0/255600.0", 1, true), "uso: " .. tostring(raw.uso))
+  truthy(raw.saida and raw.saida:find("item=nil/nil feitico=secreto/secreto", 1, true), "saída: " .. tostring(raw.saida))
 end)
 
 test("/forja em luta mostra a última leitura sem perguntar recargas ao jogo", function()

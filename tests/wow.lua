@@ -65,6 +65,7 @@ function W.new(opts)
       count("GetItemCooldown")
       local v = w.itemCd[item]
       if v == "error" then error("falha na API") end
+      if v == "nil" then return end -- (o jogo não responde: nenhum valor, como pode acontecer ao sair)
       if v == "secret" then return SECRET, SECRET, 1 end
       if v then return v[1], v[2], 1 end
       return 0, 0, 1
