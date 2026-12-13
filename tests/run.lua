@@ -3,7 +3,8 @@
 local here = arg[0]:gsub("[^/]+$", "")
 package.path = here .. "?.lua;" .. package.path
 local W = require("wow")
-local ADDON_DIR = here .. "../ForjaDeOuro"
+-- (FORJA_ADDON_DIR: roda os mesmos testes contra outra cópia do addon, por exemplo a versão anterior)
+local ADDON_DIR = os.getenv("FORJA_ADDON_DIR") or (here .. "../ForjaDeOuro")
 
 local SALT_ITEM, SALT_SPELL = 15846, 19566
 local ARCANITE = 17187
@@ -210,7 +211,27 @@ test("erro inesperado fica guardado, avisa uma vez e três desligam a leitura", 
   local warnings = 0
   for _, l in ipairs(w.printed) do if l:find("não consegui ler", 1, true) then warnings = warnings + 1 end end
   eq(warnings, 1, "avisos no chat")
-  for _, f in ipairs(w.frames) do eq(next(f.events), nil, "eventos depois de desligar") end
+  eq(next(w.frames[1].events), nil, "eventos das recargas depois de desligar")
+end)
+
+test("/forja continua respondendo depois de a leitura ser desligada por três erros", function()
+  local w = loggedIn()
+  local guid = w.env.UnitGUID
+  w.env.UnitGUID = function() error("falha inesperada") end
+  for _ = 1, 3 do
+    w.fire("PLAYER_ENTERING_WORLD", false, false)
+    w.advance(3.1)
+  end
+  w.env.UnitGUID = guid
+  w.printed = {}
+  w.env.SlashCmdList.FORJADEOURO("")
+  has(w.printed, "Leitura desligada nesta sessão depois de 3 erros", "/forja diz que desligou")
+  has(w.printed, "Último erro", "/forja mostra o erro")
+  -- E um erro dentro do próprio /forja fica guardado, sem a janela de erro do jogo
+  w.env.UnitGUID = function() error("falha no relatório") end
+  w.printed = {}
+  w.env.SlashCmdList.FORJADEOURO("")
+  truthy(w.db().erro.msg:find("falha no relatório", 1, true), "erro do /forja guardado")
 end)
 
 test("relógio do PC reiniciado (GetTime estourado) não vira recarga de 1193 h", function()
@@ -400,6 +421,9 @@ test("arquivo da versão anterior continua valendo", function()
   w.advance(3.1)
   eq(w.char().items[SALT_ITEM].ready, 1796568807, "Salt Shaker antigo mantido")
 end)
+
+-- Leilões e cartas (addon 1.2.0)
+assert(loadfile(here .. "leiloes.lua"))({ W = W, ADDON_DIR = ADDON_DIR, test = test, eq = eq, near = near, truthy = truthy, has = has })
 
 print(("%d ok, %d com falha"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

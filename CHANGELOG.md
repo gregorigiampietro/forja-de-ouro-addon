@@ -1,5 +1,21 @@
 # Versões
 
+## 1.2.0 (12/12/2026)
+
+- Novo: registra os seus leilões e as cartas da casa de leilões (vendido, venda pendente, expirado e cancelado),
+  para conferir as "vendas por dia" que o site calcula contra o que o jogo mostrou a você. Só registra: não
+  anuncia, não cancela, não compra, não abre nem coleta carta, e não guarda o nome de quem comprou.
+- O único pedido que ele faz ao jogo é a lista dos seus leilões: ao abrir o leilão e depois de você anunciar, só
+  com o leilão aberto e com o sistema do leilão livre. O correio é lido só com a caixa aberta.
+- Nada em luta nem sob as restrições do jogo, como nas recargas. Um erro nesta parte fica guardado e, depois de
+  três na mesma sessão, desliga só ela: as recargas continuam.
+- O `/forja` passa a mostrar os leilões ativos e as cartas registradas. `/forja leiloes off` desliga o registro,
+  `/forja leiloes on` liga e `/forja leiloes apagar` limpa o que foi registrado.
+- O registro fica no arquivo do addon, com teto de 500 leilões e 400 cartas por conta (os mais antigos saem).
+  Para quem usa o "Enviar do PC": o roteiro envia o arquivo inteiro, então os leilões e as cartas vão junto; o site
+  lê só as recargas e não guarda o resto.
+- Corrige o `/forja`, que não respondia nada depois de a leitura ser desligada por três erros.
+
 ## 1.1.1 (10/12/2026)
 
 - Corrige o Salt Shaker aparecendo livre no site com a recarga correndo: quando o jogo não respondia à pergunta da

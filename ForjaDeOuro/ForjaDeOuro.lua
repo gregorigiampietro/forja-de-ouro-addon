@@ -12,8 +12,11 @@
 -- Qualquer erro dele é contido aqui dentro: fica guardado (o /forja e o site mostram) e, depois de
 -- três na mesma sessão, ele para de ler até o próximo /reload. O jogo nunca vê o erro.
 --
+-- Os seus leilões e as cartas da casa de leilões ficam em outro arquivo (Leiloes.lua), que usa os
+-- utilitários daqui (Secret, Busy) e tem a própria rede de segurança: um erro lá não desliga as recargas.
+--
 -- ForjaDeOuroDB = {
---   version = 2, addon = "1.1.0" (versão que gravou),
+--   version = 2, addon = "1.2.0" (versão que gravou),
 --   chars[GUID] = {
 --     name, addon, at = time() da última leitura,
 --     items  = { [item] = { has = true, ready = time() em que fica pronto (0 = pronto), seen = time(),
@@ -21,8 +24,11 @@
 --     spells = { [feitiço] = time() em que fica pronto },  -- só as que estão correndo
 --   },
 --   erro = { msg, at, addon },  -- último erro do próprio addon
+--   ah = { ... },               -- leilões e cartas (formato no Leiloes.lua)
 -- }
-local ADDON = ... or "ForjaDeOuro"
+local ADDON, ns = ...
+ADDON = ADDON or "ForjaDeOuro"
+ns = type(ns) == "table" and ns or {} -- (tabela privada do addon: a mesma para todos os arquivos do .toc)
 local R = ForjaDeOuro_Recargas or { spells = {}, items = {} }
 local PREFIX = "|cffd4a24cForja de Ouro|r"
 
@@ -143,6 +149,9 @@ local function HasItem(item)
   local ok, n = pcall(count, item, true) -- (true: conta o banco, quando o jogo já o conhece)
   return ok and not Secret(n) and type(n) == "number" and n > 0
 end
+
+-- O que o Leiloes.lua usa daqui
+ns.Secret, ns.Busy, ns.PREFIX, ns.VERSION = Secret, Busy, PREFIX, VERSION
 
 local pending = false -- uma leitura ficou para depois (luta ou resposta secreta)
 
@@ -320,7 +329,27 @@ local function Report()
   if type(db.erro) == "table" and type(db.erro.msg) == "string" then
     print("  Último erro (" .. Dur(math.max(60, now - (db.erro.at or now))) .. " atrás): " .. db.erro.msg)
   end
+  -- Leilões e cartas (Leiloes.lua): um erro lá não tira as linhas daqui
+  if ns.AhReport then
+    local ok, extra = pcall(ns.AhReport, busy)
+    if ok and type(extra) == "table" then
+      for _, l in ipairs(extra) do print("  " .. l) end
+    end
+  end
 end
+ns.Dur = Dur
 
+-- /forja mostra o que foi lido; /forja leiloes liga, desliga ou mostra o registro de leilões e cartas.
+-- Com a leitura desligada por erros o comando continua respondendo (o Safe ficaria mudo): o próprio
+-- comando contém o erro que der.
 SLASH_FORJADEOURO1 = "/forja"
-SlashCmdList.FORJADEOURO = function() Safe(Report) end
+SlashCmdList.FORJADEOURO = function(msg)
+  if ns.AhCommand and type(msg) == "string" and not Secret(msg) and msg:lower():find("^%s*leil") then
+    pcall(ns.AhCommand, msg)
+    return
+  end
+  local ok, err = pcall(Report)
+  if not ok and type(ForjaDeOuroDB) == "table" then
+    ForjaDeOuroDB.erro = { msg = ((not Secret(err) and type(err) == "string") and err or "erro sem mensagem"):sub(1, 300), at = time(), addon = VERSION }
+  end
+end

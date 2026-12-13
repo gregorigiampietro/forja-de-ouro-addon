@@ -4,7 +4,10 @@
 --   - luta (InCombatLockdown) e restrições do jogo para addons;
 --   - eventos só chegam a quem os registrou (e os de unidade, só da unidade pedida);
 --   - C_Timer.After e o relógio (GetTime e time andam juntos);
---   - um erro que escapa do addon vira erro do teste (no jogo, seria a janela de erro de Lua).
+--   - um erro que escapa do addon vira erro do teste (no jogo, seria a janela de erro de Lua);
+--   - os seus leilões (C_AuctionHouse) e a caixa do correio (GetInbox*), com as duas formas possíveis
+--     de o cliente contar o prazo de uma carta: descontando o tempo a cada pergunta, ou parado desde
+--     a última vez que a caixa veio do servidor.
 local W = {}
 
 local function boom() error("valor secreto usado", 2) end
@@ -15,6 +18,11 @@ local SECRET_MT = {
 }
 
 local COOLDOWN_APIS = { "GetItemCooldown", "GetSpellCooldown", "ShouldSpellCooldownBeSecret", "GetItemCount" }
+local AH_APIS = {
+  "IsThrottledMessageSystemReady", "QueryOwnedAuctions", "GetNumOwnedAuctions", "GetOwnedAuctionInfo", "HasFullOwnedAuctionResults",
+  "GetInboxNumItems", "GetInboxHeaderInfo", "GetInboxInvoiceInfo", "GetInboxItem", "GetInboxItemLink",
+}
+local DAY = 86400
 
 function W.new(opts)
   opts = opts or {}
@@ -25,6 +33,10 @@ function W.new(opts)
     guid = "Player-6925-004CCFF5", name = "Tião", version = "1.1.0",
     itemCd = {}, spellCd = {}, spellSecret = {}, bag = {},
     saved = opts.saved,
+    -- Leilões próprios: `owned` é a lista que o jogo entrega; `ownedFull` é a resposta de "veio completa"
+    faction = "Alliance", owned = {}, ownedFull = true, ahReady = true, queries = {},
+    -- Correio: cartas com `expires` (hora em que expiram); `mailTicks` = o cliente desconta o prazo sozinho
+    inbox = {}, mailTicks = opts.mailTicks ~= false, mailFetched = nil, inboxShown = 50,
   }
   w.SECRET = setmetatable({}, SECRET_MT)
   local SECRET = w.SECRET
@@ -49,6 +61,88 @@ function W.new(opts)
   env.InCombatLockdown = function() return w.combat end
   env.UnitGUID = function(unit) if unit == "player" then return w.guid end end
   env.UnitName = function(unit) if unit == "player" then return w.name end end
+  env.UnitFactionGroup = function(unit) if unit == "player" then return w.faction, w.faction end end
+
+  -- Frases do jogo para os assuntos das cartas do leilão (cliente em inglês)
+  env.AUCTION_SOLD_MAIL_SUBJECT = "Auction successful: %s"
+  env.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
+  env.AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
+  env.AUCTION_INVOICE_MAIL_SUBJECT = "Sale Pending: %s"
+  env.ATTACHMENTS_MAX_RECEIVE = 16
+
+  env.C_AuctionHouse = {
+    IsThrottledMessageSystemReady = function() count("IsThrottledMessageSystemReady") return w.ahReady end,
+    QueryOwnedAuctions = function(sorts)
+      count("QueryOwnedAuctions")
+      if type(sorts) ~= "table" then error("QueryOwnedAuctions: esperava a lista de ordenação") end
+      w.queries[#w.queries + 1] = w.clock
+    end,
+    GetNumOwnedAuctions = function()
+      count("GetNumOwnedAuctions")
+      if w.ownedCount == "secret" then return SECRET end
+      if w.ownedCount == "error" then error("falha na API") end
+      return w.ownedCount or #w.owned
+    end,
+    GetOwnedAuctionInfo = function(i)
+      count("GetOwnedAuctionInfo")
+      local info = w.owned[i]
+      if info == "error" then error("falha na API") end
+      if info == "nil" then return nil end
+      return info
+    end,
+    HasFullOwnedAuctionResults = function() count("HasFullOwnedAuctionResults") return w.ownedFull end,
+  }
+  if opts.noFullApi then env.C_AuctionHouse.HasFullOwnedAuctionResults = nil end
+
+  local function daysLeft(letter)
+    if letter.days ~= nil then return letter.days end -- (resposta forçada: "secret" ou um valor)
+    local base = w.mailTicks and env.time() or (w.mailFetched or env.time())
+    return (letter.expires - base) / DAY
+  end
+  env.GetInboxNumItems = function()
+    count("GetInboxNumItems")
+    if w.inboxCount == "secret" then return SECRET, SECRET end
+    return math.min(#w.inbox, w.inboxShown), #w.inbox
+  end
+  env.GetInboxHeaderInfo = function(i)
+    count("GetInboxHeaderInfo")
+    local l = w.inbox[i]
+    if not l then return end
+    if l.header == "error" then error("falha na API") end
+    local days = daysLeft(l)
+    if days == "secret" then days = SECRET end
+    local money = l.money or 0
+    if l.moneySecret then money = SECRET end
+    local subject = l.subject
+    if l.subjectSecret then subject = SECRET end
+    return "icone", "papel", l.sender or "Alliance Auction House", subject, money, 0, days, l.items and #l.items or 0, false, false, false, false, false
+  end
+  env.GetInboxInvoiceInfo = function(i)
+    count("GetInboxInvoiceInfo")
+    local v = w.inbox[i] and w.inbox[i].invoice
+    if not v then return end
+    if v == "error" then error("falha na API") end
+    if v == "secret" then return SECRET, SECRET, SECRET, SECRET, SECRET, SECRET, SECRET, 0, 0, 0, SECRET end
+    -- tipo, item, quem comprou, lance, compra, depósito, corte, atraso, hora, minuto, quantidade
+    return v.type, v.name, v.buyer or "Comprador", v.bid, v.buyout or v.bid, v.deposit, v.cut, 0, 0, 0, v.count
+  end
+  env.GetInboxItem = function(i, j)
+    count("GetInboxItem")
+    local l = w.inbox[i]
+    local it = l and l.items and l.items[j]
+    if not it then return end
+    if it == "secret" then return SECRET, SECRET, SECRET, SECRET end
+    return it.name, it.id, "textura", it.count, 1, true
+  end
+  -- (`link` no anexo: "secret", "none" = ainda sem link, ou o número do item que o link traz)
+  env.GetInboxItemLink = function(i, j)
+    count("GetInboxItemLink")
+    local l = w.inbox[i]
+    local it = l and l.items and l.items[j]
+    if not it or it == "secret" or it.link == "none" then return nil end
+    if it.link == "secret" then return SECRET end
+    return ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(it.link or it.id, it.name)
+  end
 
   env.Enum = { AddOnRestrictionType = { Combat = 0, Chat = 1, Map = 2, Encounter = 3, ChallengeMode = 4, PvPMatch = 5 } }
   env.C_RestrictedActions = {
@@ -133,6 +227,28 @@ function W.new(opts)
     w.clock = stop
   end
 
+  --- A caixa do correio veio do servidor agora (com o prazo parado, é daqui que ele conta).
+  function w.fetchMail()
+    w.mailFetched = env.time()
+    w.fire("MAIL_INBOX_UPDATE")
+  end
+
+  --- Abre o correio: o jogo avisa e a caixa chega do servidor.
+  function w.openMail()
+    w.fire("MAIL_SHOW")
+    w.fetchMail()
+  end
+
+  --- O jogo entrega a lista dos seus leilões.
+  function w.deliverOwned() w.fire("OWNED_AUCTIONS_UPDATED") end
+
+  --- Perguntas sobre leilões e correio feitas ao jogo (as que não podem acontecer em luta).
+  function w.ahCalls()
+    local n = 0
+    for _, name in ipairs(AH_APIS) do n = n + (w.calls[name] or 0) end
+    return n
+  end
+
   --- Chamadas de recarga feitas ao jogo (as que não podem acontecer em luta).
   function w.cooldownCalls()
     local n = 0
@@ -144,12 +260,17 @@ function W.new(opts)
   function w.db() return env.ForjaDeOuroDB end
   function w.char() return env.ForjaDeOuroDB and env.ForjaDeOuroDB.chars and env.ForjaDeOuroDB.chars[w.guid] end
 
-  --- Carrega o addon como o jogo: os arquivos do .toc, o SavedVariables e o ADDON_LOADED.
+  --- Carrega o addon como o jogo: os arquivos que o .toc lista, na ordem, todos com a mesma tabela
+  --- privada; depois o SavedVariables e o ADDON_LOADED.
   function w.load(dir)
-    for _, file in ipairs({ "Recargas.lua", "ForjaDeOuro.lua" }) do
-      local chunk = assert(loadfile(dir .. "/" .. file))
-      setfenv(chunk, env)
-      chunk("ForjaDeOuro", {})
+    local private = {}
+    for line in io.lines(dir .. "/ForjaDeOuro.toc") do
+      local file = line:gsub("\r", ""):match("^%s*([^#%s].-)%s*$")
+      if file then
+        local chunk = assert(loadfile(dir .. "/" .. file))
+        setfenv(chunk, env)
+        chunk("ForjaDeOuro", private)
+      end
     end
     env.ForjaDeOuroDB = w.saved
     w.fire("ADDON_LOADED", "ForjaDeOuro")

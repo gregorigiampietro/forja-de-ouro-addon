@@ -1,11 +1,12 @@
 ## Interface: 16001
 ## Title: Forja de Ouro
-## Notes: Guarda as recargas de profissão (Salt Shaker, transmutações, Mooncloth) para o site Forja de Ouro. Não faz nada em combate.
+## Notes: Guarda as recargas de profissão (Salt Shaker, transmutações, Mooncloth) e registra os seus leilões e as cartas da casa de leilões para o site Forja de Ouro. Não faz nada em combate.
 ## Author: Forja de Ouro
-## Version: 1.1.1
+## Version: 1.2.0
 ## Category: Professions
 ## SavedVariables: ForjaDeOuroDB
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 
 Recargas.lua
 ForjaDeOuro.lua
+Leiloes.lua
