@@ -63,6 +63,21 @@ w.saved = {
   },
 }
 
+-- Banco da guilda cheio: todas as abas com um item diferente em cada espaço e os registros completos
+local banco = source("Banco.lua")
+local MAX_TABS, MAX_SLOTS, MAX_LOG = banco:match("local MAX_TABS, MAX_SLOTS, MAX_LOG = (%d+), (%d+), (%d+)")
+MAX_TABS, MAX_SLOTS, MAX_LOG = assert(tonumber(MAX_TABS)), assert(tonumber(MAX_SLOTS)), assert(tonumber(MAX_LOG))
+w.guildName = ("é"):rep(12)
+w.bank.money = GOLD
+for tab = 1, MAX_TABS do
+  local slots, log = {}, {}
+  for slot = 1, MAX_SLOTS do slots[slot] = { 9000000 + tab * 1000 + slot, 99999, ("é"):rep(30) } end
+  for i = 1, MAX_LOG do log[i] = { "withdraw", ("é"):rep(30), 9999999, 99999, 9, 11, 30, 23 } end
+  w.bank.tabs[tab] = { name = ("é"):rep(30), slots = slots }
+  w.bank.log[tab] = log
+end
+for i = 1, MAX_LOG do w.bank.moneyLog[i] = { "withdraw", ("é"):rep(30), GOLD, 9, 11, 30, 23 } end
+
 w.load(ADDON_DIR)
 w.combat = true -- (a leitura do login fica para depois: as recargas guardadas continuam no maior tamanho)
 w.fire("PLAYER_ENTERING_WORLD", true, false)
@@ -73,6 +88,14 @@ w.advance(1.6)
 w.fire("AUCTION_HOUSE_CLOSED")
 w.openMail()
 w.fire("MAIL_CLOSED")
+w.fire("GUILDBANKFRAME_OPENED")
+for tab = 1, MAX_TABS do
+  w.bank.tab = tab
+  w.fire("GUILDBANKBAGSLOTS_CHANGED")
+  w.advance(0.5)
+  w.fire("GUILDBANKLOG_UPDATE")
+end
+w.fire("GUILDBANKFRAME_CLOSED")
 
 local db = w.env.ForjaDeOuroDB
 local countA, countM = 0, #db.ah.m
@@ -82,6 +105,9 @@ assert(db.ah.err.msg == ("x"):rep(300) and #db.ah.who == MAX_WHO, "o addon mexeu
 local spells = 0
 for _ in pairs(db.chars[ME].spells) do spells = spells + 1 end
 assert(spells == #catalog.spells, "as recargas deste personagem não ficaram no maior tamanho")
+local tabsRead = 0
+for _ in pairs(db.banco.tabs) do tabsRead = tabsRead + 1 end
+assert(tabsRead == MAX_TABS and db.banco.logMoney, "o banco da guilda não ficou cheio")
 
 -- O formato do arquivo do jogo: sem recuo, fim de linha CRLF, lista como `valor, -- [i]`
 local out = {}

@@ -425,5 +425,11 @@ end)
 -- Leilões e cartas (addon 1.2.0)
 assert(loadfile(here .. "leiloes.lua"))({ W = W, ADDON_DIR = ADDON_DIR, test = test, eq = eq, near = near, truthy = truthy, has = has })
 
+-- Banco da guilda (addon 1.3.0)
+assert(loadfile(here .. "banco.lua"))({ W = W, ADDON_DIR = ADDON_DIR, test = test, eq = eq, near = near, truthy = truthy, has = has })
+
+-- Janela da guilda (addon 1.3.0)
+assert(loadfile(here .. "guilda.lua"))({ W = W, ADDON_DIR = ADDON_DIR, test = test, eq = eq, near = near, truthy = truthy, has = has })
+
 print(("%d ok, %d com falha"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

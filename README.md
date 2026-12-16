@@ -2,13 +2,15 @@
 
 Addon do **World of Warcraft: Forever** que guarda as recargas de profissão para o site Forja de Ouro:
 o **Salt Shaker** (Couraria), as **transmutações** (Alquimia) e a **Mooncloth** (Alfaiataria). Desde a 1.2.0 ele
-também registra os **seus leilões** e as **cartas da casa de leilões** (veja "Leilões e cartas" abaixo).
+também registra os **seus leilões** e as **cartas da casa de leilões** (veja "Leilões e cartas" abaixo). Desde a 1.3.0
+mostra no jogo a **janela da guilda** com os dados do site e anota o **banco da guilda** que você abre (veja "Janela da
+guilda" e "Banco da guilda" abaixo).
 
 - **Não faz nada em combate.** Em luta, em chefe, em chave ou em PvP o addon não pergunta nada ao jogo.
 - **Lê só quando precisa:** as recargas, ao entrar no jogo, logo depois de você usar um item ou uma receita com
   recarga, ao sair da luta (se ficou leitura pendente) e ao sair do jogo; os leilões, com o leilão aberto; as
-  cartas, com o correio aberto.
-- **Só lê.** Não anuncia, não cancela, não compra, não abre nem coleta carta.
+  cartas, com o correio aberto; o banco da guilda, com o banco aberto.
+- **Só lê.** Não anuncia, não cancela, não compra, não abre nem coleta carta, não mexe no banco.
 - **Não envia nada para a internet.** Ele só grava no arquivo de dados do próprio jogo (SavedVariables), ao sair
   ou no `/reload`.
 - **Nunca mostra erro no meio do jogo.** Se algo der errado, ele guarda o erro, avisa uma vez no chat e segue quieto.
@@ -38,6 +40,7 @@ O addon só guarda o que o jogo diz do personagem que está jogando, então ligu
 - `/forja leiloes off` desliga o registro de leilões e cartas (vale para a conta toda); `/forja leiloes on` liga de
   novo.
 - `/forja leiloes apagar` limpa do arquivo os leilões e as cartas já registrados.
+- `/forja guilda` abre (ou fecha) a janela da guilda. Não abre em luta.
 
 ## Leilões e cartas
 
@@ -52,6 +55,29 @@ nenhuma.
 - Fica tudo no arquivo do addon, com teto de 500 leilões e 400 cartas por conta: os mais antigos saem sozinhos, e
   o que tem mais de 30 dias (leilão) ou 45 dias (carta) também.
 - Se esta parte der erro, só ela para: as recargas continuam.
+
+## Janela da guilda
+
+Para quem é de uma guilda que usa o site. O site grava os dados da guilda numa pasta de addon própria,
+`Interface/AddOns/ForjaDeOuro_Guilda` (pelo vigia do PC do dono do site ou pelo roteiro "Enviar do PC", versão 2),
+e o `/forja guilda` mostra:
+
+- **Profissões:** quem tem cada profissão, da maior perícia; digitando o nome de uma receita (no idioma do seu jogo),
+  quem da guilda sabe fazer.
+- **Membros:** todos, com quem está online primeiro (pelo roster do jogo), nível, profissões e zona.
+- **Encomendas:** as abertas no site, com as que são para você primeiro.
+- **Eventos:** os próximos 14 dias, com os inscritos.
+
+Quem está online ganha o botão **Sussurrar**, que abre o chat com `/w` para a pessoa: você escreve e envia. A pasta
+`ForjaDeOuro_Guilda` **não tem código**: só um texto que este addon lê (o site e o roteiro conferem isso antes de
+gravar). Os dados são de quando o jogo gravou pela última vez com o roteiro ligado; a janela mostra a data.
+
+## Banco da guilda
+
+Com o banco da guilda aberto, o addon anota o ouro, os itens de cada aba que você abre e os registros que a janela do
+banco mostra (as abas que o seu posto não pode ver ficam de fora). Ele só lê o que o jogo já mostrou a você: não pede
+nada ao banco e não mexe em item. O site recebe junto com as recargas (ao sair do jogo ou no `/reload`) e mostra tudo
+na página **Banco** da guilda, com o valor dos itens pelo leilão.
 
 ## Como as recargas chegam ao site
 

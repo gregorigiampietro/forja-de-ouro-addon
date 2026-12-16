@@ -1,5 +1,20 @@
 # Versões
 
+## 1.3.0 (16/12/2026)
+
+- Novo: janela da guilda, com `/forja guilda`. Mostra os dados da guilda que o site Forja de Ouro grava na pasta
+  `ForjaDeOuro_Guilda`: quem tem cada profissão e quem sabe cada receita (busca pelo nome), os membros com quem
+  está online primeiro, as encomendas abertas (as suas primeiro) e os próximos eventos com os inscritos.
+- O botão Sussurrar abre o chat com `/w` para a pessoa (você escreve e envia). Quem está offline fica sem o botão.
+- A janela não abre em luta e só pergunta ao jogo o roster da guilda, ao abrir. Um erro nela não afeta as recargas
+  nem os leilões.
+- Novo: banco da guilda. Com o banco aberto, o addon anota o ouro, os itens de cada aba que você abre (somados por
+  item, com o nome curto) e os registros que a janela do banco mostra. Só lê o que o jogo já mostrou a você: não pede
+  nada ao banco, não move item e pula as abas que o seu posto não pode ver. O site recebe junto com as recargas e mostra
+  na página Banco da guilda.
+- O `/forja` passa a dizer de quando são os dados da guilda e quantas abas do banco foram lidas, se houver.
+- A busca da janela espera você parar de digitar, e a janela fecha sozinha se você entrar em luta.
+
 ## 1.2.0 (12/12/2026)
 
 - Novo: registra os seus leilões e as cartas da casa de leilões (vendido, venda pendente, expirado e cancelado),

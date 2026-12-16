@@ -144,7 +144,10 @@ function W.new(opts)
     return ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(it.link or it.id, it.name)
   end
 
-  env.Enum = { AddOnRestrictionType = { Combat = 0, Chat = 1, Map = 2, Encounter = 3, ChallengeMode = 4, PvPMatch = 5 } }
+  env.Enum = {
+    AddOnRestrictionType = { Combat = 0, Chat = 1, Map = 2, Encounter = 3, ChallengeMode = 4, PvPMatch = 5 },
+    PlayerInteractionType = { Banker = 8, GuildBanker = 10, MailInfo = 17 },
+  }
   env.C_RestrictedActions = {
     IsAddOnRestrictionActive = function(kind) return w.restriction[kind] == true end,
   }
@@ -186,16 +189,87 @@ function W.new(opts)
   }
   env.SlashCmdList = {}
 
-  env.CreateFrame = function()
-    local f = { events = {}, units = {} }
-    function f:RegisterEvent(event) self.events[event] = true end
-    function f:RegisterUnitEvent(event, ...) self.events[event] = true self.units[event] = { ... } end
-    function f:UnregisterEvent(event) self.events[event] = nil self.units[event] = nil end
-    function f:UnregisterAllEvents() self.events, self.units = {}, {} end
-    function f:SetScript(_, fn) self.script = fn end
+  -- Quadros: eventos e scripts de verdade; o resto da interface (tamanho, posição, fontes...) aceita qualquer
+  -- chamada sem efeito, guardando só o texto e se está visível (o que os testes da janela da guilda conferem)
+  local UI = {}
+  UI.__index = function(_, key)
+    if UI[key] ~= nil then return UI[key] end
+    return function() end
+  end
+  function UI:RegisterEvent(event) self.events[event] = true end
+  function UI:RegisterUnitEvent(event, ...) self.events[event] = true self.units[event] = { ... } end
+  function UI:UnregisterEvent(event) self.events[event] = nil self.units[event] = nil end
+  function UI:UnregisterAllEvents() self.events, self.units = {}, {} end
+  function UI:SetScript(name, fn)
+    self.scripts[name] = fn
+    if name == "OnEvent" then self.script = fn end
+  end
+  function UI:GetScript(name) return self.scripts[name] end
+  function UI:SetText(text) self.text = text end
+  function UI:GetText() return rawget(self, "text") or "" end
+  function UI:Show()
+    local was = self.shown
+    self.shown = true
+    if not was and self.scripts.OnShow then self.scripts.OnShow(self) end
+  end
+  function UI:Hide()
+    local was = self.shown
+    self.shown = false
+    if was and self.scripts.OnHide then self.scripts.OnHide(self) end
+  end
+  function UI:IsShown() return self.shown end
+  function UI:Click() if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end
+  local function newRegion() return setmetatable({ events = {}, units = {}, scripts = {}, shown = true }, UI) end
+  function UI:CreateFontString() return newRegion() end
+  function UI:CreateTexture() return newRegion() end
+  env.CreateFrame = function(kind, name)
+    local f = newRegion()
+    f.kind = kind
+    if name then env[name] = f end
     w.frames[#w.frames + 1] = f
     return f
   end
+  env.UIParent = newRegion()
+  env.UISpecialFrames = {}
+  env.date = os.date
+  env.RAID_CLASS_COLORS = { WARRIOR = { colorStr = "ffc69b6d" }, PRIEST = { r = 1, g = 1, b = 1 } }
+  -- Guilda: roster do jogo (`w.roster` = { {nome, online, zona}, ... }) e o sussurro aberto
+  w.roster, w.inGuild, w.tells = {}, true, {}
+  env.IsInGuild = function() return w.inGuild end
+  env.GetNumGuildMembers = function() return #w.roster, 0 end
+  env.GetGuildRosterInfo = function(i)
+    local r = w.roster[i]
+    if r then return r[1], "Membro", 3, 60, "Guerreiro", r[3] or "", "", "", r[2] == true end
+  end
+  env.C_GuildInfo = { GuildRoster = function() count("GuildRoster") end }
+  env.ChatFrame_SendTell = function(target) w.tells[#w.tells + 1] = target end
+  -- Banco da guilda: `w.bank` = { money, tab (aberta), tabs = { [aba] = { name, viewable, slots = { [slot] = { item, qtd } } } },
+  -- log = { [aba] = { {tipo, quem, item, qtd, anos, meses, dias, horas}, ... } }, moneyLog = { {tipo, quem, cobre, a, m, d, h} } }
+  w.guildName = "Special Grade"
+  w.bank = { money = 0, tab = 1, tabs = {}, log = {}, moneyLog = {} }
+  env.GetGuildInfo = function(unit) if unit == "player" and w.inGuild then return w.guildName, "Membro", 3 end end
+  env.GetGuildBankMoney = function() return w.bank.money end
+  env.GetCurrentGuildBankTab = function() return w.bank.tab end
+  env.GetGuildBankTabInfo = function(tab)
+    local t = w.bank.tabs[tab]
+    if t then return t.name, 1, t.viewable ~= false, true, 0, 0 end
+  end
+  env.GetGuildBankItemLink = function(tab, slot)
+    local s = w.bank.tabs[tab] and w.bank.tabs[tab].slots[slot]
+    if s then return ("|cffffffff|Hitem:%d::::::::60:::::|h[%s]|h|r"):format(s[1], s[3] or ("Item " .. s[1])) end
+  end
+  env.GetGuildBankItemInfo = function(tab, slot)
+    local s = w.bank.tabs[tab] and w.bank.tabs[tab].slots[slot]
+    if s then return 1, s[2], false, false, 1 end
+  end
+  env.GetNumGuildBankTransactions = function(tab) return #(w.bank.log[tab] or {}) end
+  env.GetGuildBankTransaction = function(tab, i)
+    local e = w.bank.log[tab][i]
+    local link = e[3] and ("|cffffffff|Hitem:%d|h[Item]|h|r"):format(e[3]) or nil
+    return e[1], e[2], link, e[4], nil, nil, e[5], e[6], e[7], e[8]
+  end
+  env.GetNumGuildBankMoneyTransactions = function() return #w.bank.moneyLog end
+  env.GetGuildBankMoneyTransaction = function(i) return unpack(w.bank.moneyLog[i]) end
 
   --- Dispara um evento do jogo para quem o registrou.
   function w.fire(event, ...)
@@ -272,6 +346,7 @@ function W.new(opts)
         chunk("ForjaDeOuro", private)
       end
     end
+    w.private = private
     env.ForjaDeOuroDB = w.saved
     w.fire("ADDON_LOADED", "ForjaDeOuro")
     return w

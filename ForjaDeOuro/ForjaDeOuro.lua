@@ -329,6 +329,20 @@ local function Report()
   if type(db.erro) == "table" and type(db.erro.msg) == "string" then
     print("  Último erro (" .. Dur(math.max(60, now - (db.erro.at or now))) .. " atrás): " .. db.erro.msg)
   end
+  -- Guilda (Guilda.lua): de quando são os dados do site e como abrir a janela
+  if ns.Guilda then
+    local ok, d = pcall(ns.Guilda.Data)
+    if ok and d then
+      print(("  Guilda %s: dados do site de %s (Brasília). /forja guilda abre a janela."):format(d.guild or "", ns.Guilda.When(d.at)))
+    end
+  end
+  -- Banco da guilda (Banco.lua)
+  if ns.BankReport then
+    local ok, extra = pcall(ns.BankReport)
+    if ok and type(extra) == "table" then
+      for _, l in ipairs(extra) do print("  " .. l) end
+    end
+  end
   -- Leilões e cartas (Leiloes.lua): um erro lá não tira as linhas daqui
   if ns.AhReport then
     local ok, extra = pcall(ns.AhReport, busy)
@@ -339,13 +353,20 @@ local function Report()
 end
 ns.Dur = Dur
 
--- /forja mostra o que foi lido; /forja leiloes liga, desliga ou mostra o registro de leilões e cartas.
+-- /forja mostra o que foi lido; /forja leiloes liga, desliga ou mostra o registro de leilões e cartas;
+-- /forja guilda abre a janela da guilda.
 -- Com a leitura desligada por erros o comando continua respondendo (o Safe ficaria mudo): o próprio
 -- comando contém o erro que der.
 SLASH_FORJADEOURO1 = "/forja"
 SlashCmdList.FORJADEOURO = function(msg)
   if ns.AhCommand and type(msg) == "string" and not Secret(msg) and msg:lower():find("^%s*leil") then
     pcall(ns.AhCommand, msg)
+    return
+  end
+  -- /forja guilda: a janela da guilda (GuildaJanela.lua); um erro nela não passa daqui
+  if ns.GuildaJanela and type(msg) == "string" and not Secret(msg) and msg:lower():find("^%s*guild") then
+    local ok, err = pcall(ns.GuildaJanela.Toggle)
+    if not ok then print(PREFIX .. ": não deu para abrir a janela da guilda (" .. tostring(err):sub(1, 120) .. ").") end
     return
   end
   local ok, err = pcall(Report)

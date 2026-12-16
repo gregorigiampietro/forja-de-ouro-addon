@@ -16,7 +16,7 @@
 -- parte quieta. Um erro aqui fica guardado em ah.err e, depois de três na sessão, desliga SÓ esta
 -- parte: as recargas continuam.
 --
--- Tamanho: o arquivo do addon também é o que o "Enviar do PC" manda ao site (limite de 256 KB e de
+-- Tamanho: o arquivo do addon também é o que o "Enviar do PC" manda ao site (limite de 320 KB e de
 -- 20 mil valores). Por isso cada leilão e cada carta é UMA linha de texto, e há um teto por conta.
 --
 -- ForjaDeOuroDB.ah = {
