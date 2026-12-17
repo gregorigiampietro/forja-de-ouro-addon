@@ -452,6 +452,7 @@ local function Accept(a, sender)
   R.accepted = R.accepted + 1
   tries[a.at], dead[a.at], defers[a.at] = nil, nil, nil
   if ns.GuildaJanela and ns.GuildaJanela.Shown and ns.GuildaJanela.Shown() then pcall(ns.GuildaJanela.Refresh) end
+  pcall(G.UpdateNotice)
 end
 
 local function OnHave(at, size, sum)

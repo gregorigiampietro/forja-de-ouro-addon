@@ -66,6 +66,8 @@ function G.Parse(text)
     if k == "V" then
       if f[2] ~= "1" then return nil, "versão " .. tostring(f[2]) .. " dos dados (atualize o addon)" end
       d.version, d.guildId, d.guild, d.at = 1, N(f[3]), S(f[4]), N(f[5])
+      -- (6º campo, desde o site de 17/12: a versão mais nova do addon, para avisar quem está atrás)
+      d.latest = (type(f[6]) == "string" and #f[6] <= 20 and f[6]:match("^%d+%.%d+%.%d+$")) and f[6] or nil
     elseif not d.version then
       return nil, "formato desconhecido"
     elseif k == "M" then
@@ -151,6 +153,36 @@ function G.Data()
   end
   if cachedData then cachedData.from, cachedData.by = from, type(by) == "string" and by or nil end
   return cachedData, cachedWhy
+end
+
+--- "1.4.1" é mais nova que "1.4.0"? Só números separados por ponto; fora disso, nunca (não dá aviso falso).
+function G.Newer(a, b)
+  if type(a) ~= "string" or type(b) ~= "string" or #a > 20 or #b > 20 then return false end
+  if not a:match("^%d+[%.%d]*$") or not b:match("^%d+[%.%d]*$") then return false end
+  local pa, pb = {}, {}
+  for n in a:gmatch("%d+") do pa[#pa + 1] = tonumber(n) end
+  for n in b:gmatch("%d+") do pb[#pb + 1] = tonumber(n) end
+  for i = 1, math.max(#pa, #pb) do
+    local x, y = pa[i] or 0, pb[i] or 0
+    if x ~= y then return x > y end
+  end
+  return false
+end
+
+--- A versão mais nova do addon que os dados do site trazem, se for mais nova que esta. Senão, nil.
+function G.UpdateAvailable()
+  local d = G.Data()
+  if d and G.Newer(d.latest, ns.VERSION) then return d.latest end
+end
+
+local warned = false
+--- Uma vez por sessão, fora de luta: se há versão nova do addon, avisa no chat.
+function G.UpdateNotice()
+  if warned or (ns.Busy and ns.Busy()) then return end
+  local latest = G.UpdateAvailable()
+  if not latest then return end
+  warned = true
+  print(("%s: há uma versão nova do addon (%s; a sua é %s). Atualize pelo WowUp; /forja diz como."):format(ns.PREFIX or "Forja de Ouro", latest, tostring(ns.VERSION)))
 end
 
 --- Quem está no roster do jogo agora (online e zona), pelo nome completo em minúsculas ("tião grandão").

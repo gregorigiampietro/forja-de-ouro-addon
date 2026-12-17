@@ -18,8 +18,9 @@ local DADOS = table.concat({
   "S\t2\tSeuzu Regazza\tSeuzu-Regazza\tcura\ttalvez",
 }, "\n")
 
-local function withData(text)
+local function withData(text, version)
   local w = W.new()
+  if version then w.version = version end
   w.guid = "Player-6925-0000000A" -- (Tião Grandão: id 10 da API, em hexadecimal no GUID)
   w.fullName = "Tião Grandão"
   w.env.ForjaDeOuro_GuildaDados = text
@@ -187,4 +188,45 @@ test("online pelo nome completo: dois membros com o mesmo primeiro nome não se 
   eq(G.OnlineOf(online, d.byIdx[4]).online, true, "Tião Bancão online")
   eq(G.OnlineOf(online, d.byIdx[1]).online, false, "Tião Grandão offline")
   eq(G.OnlineOf(online, d.byIdx[2]), nil, "fora do roster")
+end)
+
+test("versão nova do addon nos dados do site: um aviso por sessão, fora de luta, e a linha no /forja", function()
+  local com = DADOS:gsub("^V\t1\t3033003\tSpecial Grade\t" .. AT, "V\t1\t3033003\tSpecial Grade\t" .. AT .. "\t1.4.1")
+  local w = withData(com, "1.4.0")
+  w.combat = true
+  w.fire("PLAYER_ENTERING_WORLD")
+  w.advance(25)
+  local function count()
+    local n = 0
+    for _, l in ipairs(w.printed) do if l:find("versão nova do addon (1.4.1; a sua é 1.4.0)", 1, true) then n = n + 1 end end
+    return n
+  end
+  eq(count(), 0, "em luta não avisa")
+  w.combat = false
+  w.fire("PLAYER_ENTERING_WORLD")
+  w.advance(25)
+  w.fire("PLAYER_ENTERING_WORLD")
+  w.advance(25)
+  eq(count(), 1, "um aviso só")
+  w.printed = {}
+  w.env.SlashCmdList.FORJADEOURO("")
+  local line
+  for _, l in ipairs(w.printed) do if l:find("Versão nova do addon: 1.4.1", 1, true) then line = l end end
+  truthy(line and line:find("Instalar pela URL", 1, true), "o /forja diz como atualizar")
+  eq(w.errors and #w.errors or 0, 0, "sem erro")
+end)
+
+test("versão igual, mais velha, estranha ou ausente não avisa", function()
+  for _, v in ipairs({ "1.4.0", "1.3.9", "9.9", "1.4.1-beta", "x", "" }) do
+    local com = DADOS:gsub("^V\t1\t3033003\tSpecial Grade\t" .. AT, "V\t1\t3033003\tSpecial Grade\t" .. AT .. "\t" .. v)
+    local w = withData(com, "1.4.0")
+    w.fire("PLAYER_ENTERING_WORLD")
+    w.advance(25)
+    for _, l in ipairs(w.printed) do truthy(not l:find("versão nova", 1, true), "não avisa com " .. v) end
+    eq(w.env.ForjaDeOuro_GuildaDados ~= nil, true)
+  end
+  local w = withData(DADOS:gsub("^V\t1\t3033003\tSpecial Grade\t" .. AT, "V\t1\t3033003\tSpecial Grade\t" .. AT .. "\t1.4.1"), "?")
+  w.fire("PLAYER_ENTERING_WORLD")
+  w.advance(25)
+  for _, l in ipairs(w.printed) do truthy(not l:find("versão nova", 1, true), "versão desconhecida do addon não avisa") end
 end)

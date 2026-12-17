@@ -1,5 +1,11 @@
 # Versões
 
+## 1.4.1 (17/12/2026)
+
+- Novo: aviso de versão nova. Os dados da guilda que o site grava (e que os addons repassam) dizem qual é a versão mais
+  nova do addon. Se a sua está atrás, o addon avisa uma vez por sessão no chat, fora de luta, e o `/forja` diz como
+  atualizar pelo WowUp.
+
 ## 1.4.0 (17/12/2026)
 
 - Correção: a janela da guilda não achava ninguém online. No Forever, o roster traz o nome completo com espaço

@@ -20,10 +20,14 @@ guilda" e "Banco da guilda" abaixo). Desde a 1.4.0 troca os dados do site com o 
 ## Instalar e manter atualizado (WowUp)
 
 1. Abra o [WowUp](https://wowup.io) e escolha **World of Warcraft: Forever** no topo.
-2. Vá em **Obter addons** (Get Addons) e clique em **Instalar pelo endereço** (Install from URL).
-3. Cole `https://github.com/gregorigiampietro/forja-de-ouro-addon` e confirme.
+2. Vá em **Obtenha Addons** (Get Addons) e clique em **Instalar pela URL** (Install from URL).
+3. Cole `https://github.com/gregorigiampietro/forja-de-ouro-addon` e clique em **Instalar**.
 
 Pronto: o WowUp avisa e instala as versões novas sozinho, como faz com os outros addons.
+
+Se você copiou o addon à mão para a pasta, o WowUp não o conhece: ele não aparece em **Meus Addons** e nunca atualiza.
+Instale pelos passos acima (a pasta é trocada; os seus dados ficam na pasta `WTF` e não se perdem). Com os dados da
+guilda, o próprio addon avisa no chat quando há versão nova.
 
 ### Sem o WowUp
 

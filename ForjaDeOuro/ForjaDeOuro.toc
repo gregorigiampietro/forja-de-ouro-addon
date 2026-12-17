@@ -2,7 +2,7 @@
 ## Title: Forja de Ouro
 ## Notes: Guarda as recargas de profissão (Salt Shaker, transmutações, Mooncloth), registra os seus leilões e as cartas da casa de leilões para o site Forja de Ouro, anota o banco da guilda que você abre e mostra os dados da guilda que o site grava (/forja guilda), trocando esses dados com o addon dos colegas no canal da guilda (/forja repasse off desliga). Não faz nada em combate.
 ## Author: Forja de Ouro
-## Version: 1.4.0
+## Version: 1.4.1
 ## Category: Professions
 ## SavedVariables: ForjaDeOuroDB
 ## SavedVariablesPerCharacter: ForjaDeOuroRepasse

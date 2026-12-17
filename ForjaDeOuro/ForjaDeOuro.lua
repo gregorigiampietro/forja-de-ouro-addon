@@ -269,6 +269,10 @@ local function OnEvent(_, event, ...)
   elseif event == "PLAYER_ENTERING_WORLD" then
     WatchCasts(not (InCombatLockdown and InCombatLockdown()))
     Soon(3, "entrada")
+    -- Versão nova do addon (os dados da guilda dizem qual é): um aviso por sessão, depois que o chat assenta
+    if ns.Guilda and ns.Guilda.UpdateNotice then
+      C_Timer.After(20, function() pcall(ns.Guilda.UpdateNotice) end)
+    end
   elseif event == "PLAYER_REGEN_DISABLED" then
     WatchCasts(false)
   elseif event == "PLAYER_REGEN_ENABLED" then
@@ -334,6 +338,10 @@ local function Report()
     local ok, d = pcall(ns.Guilda.Data)
     if ok and d then
       print(("  Guilda %s: dados do site de %s (Brasília). /forja guilda abre a janela."):format(d.guild or "", ns.Guilda.When(d.at)))
+    end
+    local okNew, latest = pcall(ns.Guilda.UpdateAvailable)
+    if okNew and latest then
+      print(("  Versão nova do addon: %s. No WowUp (Forever no topo), atualize; se ele não aparece lá, instale por Obtenha Addons > Instalar pela URL > github.com/gregorigiampietro/forja-de-ouro-addon"):format(latest))
     end
   end
   -- Repasse entre os addons da guilda (Repasse.lua)
