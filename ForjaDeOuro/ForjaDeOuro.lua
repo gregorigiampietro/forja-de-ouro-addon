@@ -336,6 +336,13 @@ local function Report()
       print(("  Guilda %s: dados do site de %s (Brasília). /forja guilda abre a janela."):format(d.guild or "", ns.Guilda.When(d.at)))
     end
   end
+  -- Repasse entre os addons da guilda (Repasse.lua)
+  if ns.RepasseReport and ns.Guilda then
+    local ok, extra = pcall(ns.RepasseReport)
+    if ok and type(extra) == "table" then
+      for _, l in ipairs(extra) do print("  " .. l) end
+    end
+  end
   -- Banco da guilda (Banco.lua)
   if ns.BankReport then
     local ok, extra = pcall(ns.BankReport)
@@ -354,13 +361,19 @@ end
 ns.Dur = Dur
 
 -- /forja mostra o que foi lido; /forja leiloes liga, desliga ou mostra o registro de leilões e cartas;
--- /forja guilda abre a janela da guilda.
+-- /forja guilda abre a janela da guilda; /forja repasse liga, desliga ou mostra o repasse entre os addons da guilda.
 -- Com a leitura desligada por erros o comando continua respondendo (o Safe ficaria mudo): o próprio
 -- comando contém o erro que der.
 SLASH_FORJADEOURO1 = "/forja"
 SlashCmdList.FORJADEOURO = function(msg)
   if ns.AhCommand and type(msg) == "string" and not Secret(msg) and msg:lower():find("^%s*leil") then
     pcall(ns.AhCommand, msg)
+    return
+  end
+  -- /forja repasse: a conversa com o addon dos colegas (Repasse.lua)
+  if ns.RepasseCommand and type(msg) == "string" and not Secret(msg) and msg:lower():find("^%s*repasse") then
+    local ok, err = pcall(ns.RepasseCommand, msg)
+    if not ok then print(PREFIX .. ": não deu para mexer no repasse (" .. tostring(err):sub(1, 120) .. ").") end
     return
   end
   -- /forja guilda: a janela da guilda (GuildaJanela.lua); um erro nela não passa daqui

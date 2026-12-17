@@ -4,7 +4,8 @@ Addon do **World of Warcraft: Forever** que guarda as recargas de profissão par
 o **Salt Shaker** (Couraria), as **transmutações** (Alquimia) e a **Mooncloth** (Alfaiataria). Desde a 1.2.0 ele
 também registra os **seus leilões** e as **cartas da casa de leilões** (veja "Leilões e cartas" abaixo). Desde a 1.3.0
 mostra no jogo a **janela da guilda** com os dados do site e anota o **banco da guilda** que você abre (veja "Janela da
-guilda" e "Banco da guilda" abaixo).
+guilda" e "Banco da guilda" abaixo). Desde a 1.4.0 troca os dados do site com o addon dos colegas no canal da guilda
+(veja "Repasse entre os addons da guilda").
 
 - **Não faz nada em combate.** Em luta, em chefe, em chave ou em PvP o addon não pergunta nada ao jogo.
 - **Lê só quando precisa:** as recargas, ao entrar no jogo, logo depois de você usar um item ou uma receita com
@@ -12,7 +13,8 @@ guilda" e "Banco da guilda" abaixo).
   cartas, com o correio aberto; o banco da guilda, com o banco aberto.
 - **Só lê.** Não anuncia, não cancela, não compra, não abre nem coleta carta, não mexe no banco.
 - **Não envia nada para a internet.** Ele só grava no arquivo de dados do próprio jogo (SavedVariables), ao sair
-  ou no `/reload`.
+  ou no `/reload`. A única conversa é com o addon dos colegas, pelo canal da guilda do próprio jogo (mensagens de
+  addon, que ninguém vê no chat), e dá para desligar com `/forja repasse off`.
 - **Nunca mostra erro no meio do jogo.** Se algo der errado, ele guarda o erro, avisa uma vez no chat e segue quieto.
 
 ## Instalar e manter atualizado (WowUp)
@@ -41,6 +43,8 @@ O addon só guarda o que o jogo diz do personagem que está jogando, então ligu
   novo.
 - `/forja leiloes apagar` limpa do arquivo os leilões e as cartas já registrados.
 - `/forja guilda` abre (ou fecha) a janela da guilda. Não abre em luta.
+- `/forja repasse off` desliga a conversa com o addon dos colegas da guilda (vale para a conta toda);
+  `/forja repasse on` liga de novo.
 
 ## Leilões e cartas
 
@@ -68,9 +72,25 @@ e o `/forja guilda` mostra:
 - **Encomendas:** as abertas no site, com as que são para você primeiro.
 - **Eventos:** os próximos 14 dias, com os inscritos.
 
-Quem está online ganha o botão **Sussurrar**, que abre o chat com `/w` para a pessoa: você escreve e envia. A pasta
+Quem está online ganha os botões **Sussurrar**, que abre o chat com `/w` para a pessoa (você escreve e envia), e
+**Convidar**, que a chama para o grupo. A pasta
 `ForjaDeOuro_Guilda` **não tem código**: só um texto que este addon lê (o site e o roteiro conferem isso antes de
 gravar). Os dados são de quando o jogo gravou pela última vez com o roteiro ligado; a janela mostra a data.
+
+## Repasse entre os addons da guilda
+
+Quem não usa o "Enviar do PC" não tem a pasta `ForjaDeOuro_Guilda`. Para essa pessoa também ver a janela da guilda,
+o addon de quem tem os dados os repassa no canal da guilda, com mensagens de addon (só os addons as veem; nada aparece
+no chat):
+
+- Ao entrar no jogo, cada addon avisa de quando são os dados que tem. Quem tem dados mais velhos, ou nenhum, pede, e
+  quem tem os mais novos manda em partes, devagar (o jogo limita as mensagens de addon). Todo addon online que
+  precisa recebe ao mesmo tempo.
+- Só aceita dados da sua guilda, mais novos que os seus e nunca com data no futuro. O texto que chega passa pelas
+  mesmas regras da pasta: é só lido, nunca executado. Há tetos de tamanho e de mensagens por colega.
+- Nada em luta nem sob as restrições do jogo.
+- O que chega fica guardado por personagem e não vai para o site. A janela diz de quem vieram os dados.
+- `/forja repasse off` desliga (vale para a conta toda).
 
 ## Banco da guilda
 

@@ -20,6 +20,8 @@ local DADOS = table.concat({
 
 local function withData(text)
   local w = W.new()
+  w.guid = "Player-6925-0000000A" -- (Tião Grandão: id 10 da API, em hexadecimal no GUID)
+  w.fullName = "Tião Grandão"
   w.env.ForjaDeOuro_GuildaDados = text
   w.epoch = AT + 3600 - 0 -- (uma hora depois dos dados)
   w.load(ADDON_DIR)
@@ -36,7 +38,7 @@ test("lê o texto do site: membros, receitas, encomendas e eventos", function()
   truthy(d, "dados lidos")
   eq(d.guild, "Special Grade", "guilda")
   eq(#d.members, 3, "membros")
-  eq(d.byIdx[1].whisper, "Tião-Grandão", "sussurro com sobrenome")
+  eq(d.byIdx[1].whisper, "Tião Grandão", "sussurro com o nome completo, com espaço (como o roster do Forever)")
   eq(#d.recipes[19097], 2, "dois sabem a receita")
   eq(d.recipeCount, 3, "receitas distintas")
   eq(d.orders[1].note, 'Mando o couro "hoje"', "recado com aspas")
@@ -57,7 +59,7 @@ end)
 
 test("/forja guilda abre a janela com os membros, online primeiro", function()
   local w = withData(DADOS)
-  w.roster = { { "Seuzu-Regazza", true, "Orgrimmar" }, { "Tião-Grandão", false } }
+  w.roster = { { "Seuzu Regazza", true, "Orgrimmar" }, { "Tião Grandão", false } }
   w.env.SlashCmdList.FORJADEOURO("guilda")
   local J = w.private.GuildaJanela
   truthy(J.Shown(), "janela aberta")
@@ -66,7 +68,11 @@ test("/forja guilda abre a janela com os membros, online primeiro", function()
   local items = J.Items()
   truthy(items[1].text:find("Seuzu Regazza", 1, true), "online primeiro")
   truthy(items[1].text:find("Orgrimmar", 1, true), "zona de quem está online")
-  eq(items[1].whisper, "Seuzu-Regazza", "sussurro")
+  eq(items[1].whisper, "Seuzu Regazza", "sussurro com o nome do roster")
+  eq(items[1].invite, "Seuzu Regazza", "convidar quem está online")
+  J.Invite(items[1].invite)
+  eq(w.invites[1], "Seuzu Regazza", "convite com o nome do roster")
+  eq(items[2].invite, nil, "offline: sem Convidar")
   eq(#items, 3, "todos os membros")
   eq(items[3].whisper, nil, "offline (no roster): sem o botão Sussurrar")
   truthy(items[2].text:find("Bank Gojo", 1, true), "depois os offline, pelo posto")
@@ -96,7 +102,7 @@ test("encomendas: as suas primeiro; sussurrar abre o chat para quem pediu", func
   eq(items[1].text, "|cffd4a24cPara você|r", "seção para você")
   truthy(items[2].text:find("Devilsaur Leggings", 1, true), "Tião sabe a receita da encomenda aberta")
   J.Whisper(items[2].whisper)
-  eq(w.tells[1], "Seuzu-Regazza", "sussurro para quem pediu")
+  eq(w.tells[1], "Seuzu Regazza", "sussurro para quem pediu")
   local all = {}
   for _, i in ipairs(items) do all[#all + 1] = i.text end
   has(all, "Abertas na guilda", "as outras")
@@ -157,4 +163,28 @@ test("/forja mostra de quando são os dados da guilda", function()
   local w = withData(DADOS)
   w.env.SlashCmdList.FORJADEOURO("")
   has(w.printed, "Guilda Special Grade: dados do site de qua 16/12 16:00", "linha da guilda")
+end)
+
+test("quem sou eu: pelo GUID; sem ele, pelo nome completo; nunca só pelo primeiro nome", function()
+  local w = withData(DADOS)
+  local G = w.private.Guilda
+  eq(G.MyCharId(), 10, "id do GUID")
+  eq(G.Me(G.Data()).full, "Tião Grandão", "pelo GUID")
+  w.guid = "Player-6925-000000FF"
+  eq(G.Me(G.Data()).full, "Tião Grandão", "GUID de fora dos dados: pelo nome completo")
+  w.fullName = "Tião Xamã"
+  eq(G.Me(G.Data()), nil, "outro Tião não é o Tião Grandão")
+  w.guid = "Player-6925-00000014"
+  eq(G.Me(G.Data()).full, "Seuzu Regazza", "GUID de outro membro")
+end)
+
+test("online pelo nome completo: dois membros com o mesmo primeiro nome não se confundem", function()
+  local dados = DADOS .. "\nM\t4\t40\tTião\tBancão\t1\t20\t4\t0\t\t"
+  local w = withData(dados)
+  w.roster = { { "Tião Bancão", true, "Stormwind" }, { "Tião Grandão", false } }
+  local G = w.private.Guilda
+  local d, online = G.Data(), G.Online()
+  eq(G.OnlineOf(online, d.byIdx[4]).online, true, "Tião Bancão online")
+  eq(G.OnlineOf(online, d.byIdx[1]).online, false, "Tião Grandão offline")
+  eq(G.OnlineOf(online, d.byIdx[2]), nil, "fora do roster")
 end)

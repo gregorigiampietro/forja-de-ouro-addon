@@ -2,7 +2,8 @@
 --   Profissões: busca "quem faz" pelo nome da receita; sem busca, quem tem cada profissão, da maior perícia.
 --   Membros: todos, online primeiro (pelo roster do jogo), com nível, classe e profissões.
 --   Encomendas: as abertas, com as suas primeiro. Eventos: os próximos, com os inscritos.
--- Cada linha com uma pessoa tem o botão Sussurrar (abre o chat com /w para ela; você escreve e envia).
+-- Cada linha com uma pessoa tem o botão Sussurrar (abre o chat com /w para ela; você escreve e envia) e, se ela
+-- está online, Convidar (para o grupo). Os dois usam o nome completo com espaço, como o roster do jogo.
 -- Não abre em luta. A janela é criada na primeira vez que você a abre.
 local _, ns = ...
 ns = type(ns) == "table" and ns or {}
@@ -19,6 +20,7 @@ local KIND = { raide = "Raide", masmorra = "Masmorra", evento = "Evento" }
 local STATUS = { aberta = "aberta", aceita = "aceita", feita = "pronta" }
 
 local frame, rows, tabButtons, search, hint, footer, title
+local myFull -- (o seu nome completo: a sua própria linha fica sem Sussurrar e Convidar)
 local tab, offset, items = "profissoes", 0, {}
 local typing = false
 
@@ -47,15 +49,18 @@ local function MainProfs(m)
   return table.concat(parts, ", ")
 end
 
---- Uma pessoa numa linha: bolinha verde se está online, nome na cor da classe e o botão Sussurrar. Com o roster do
---- jogo lido, quem está offline fica sem o botão (o jogo responderia "não encontrado"); sem roster, o botão fica.
+--- Uma pessoa numa linha: bolinha verde se está online, nome na cor da classe e os botões. Com o roster do jogo
+--- lido, quem está offline fica sem Sussurrar (o jogo responderia "não encontrado"); sem roster, o botão fica.
+--- Convidar só aparece para quem o roster diz que está online.
 local function Person(m, online, extra)
   local on = G.OnlineOf(online, m)
-  local dot = (on and on.online) and "|cff3fd65f●|r " or "|cff666666●|r "
+  local isOn = on ~= nil and on.online == true
+  local dot = isOn and "|cff3fd65f●|r " or "|cff666666●|r "
   local text = dot .. ClassColor(m.class) .. m.full .. "|r"
   if extra and extra ~= "" then text = text .. "  |cffaaaaaa" .. extra .. "|r" end
-  local offline = next(online) ~= nil and not (on and on.online)
-  return { text = text, whisper = (not offline) and m.whisper or nil, online = on and on.online }
+  local offline = next(online) ~= nil and not isOn
+  if myFull and m.full == myFull then return { text = text, online = isOn } end
+  return { text = text, whisper = (not offline) and m.full or nil, invite = isOn and m.full or nil, online = isOn }
 end
 
 -- ── Conteúdo de cada aba ────────────────────────────────────────────────────────────────────────
@@ -139,7 +144,7 @@ function build.encomendas(d, online)
     local mats = o.materials == "levo" and " · leva o material" or " · artesão compra o material"
     out[#out + 1] = {
       text = ("%d× |cffd4a24c%s|r  |cffaaaaaa%s pede (%s) · %s%s%s|r"):format(o.qty, o.recipe, o.from.name, who, STATUS[o.status] or o.status, tip, mats),
-      whisper = o.from.whisper,
+      whisper = (o.from.name ~= "?" and o.from.name ~= myFull) and o.from.name or nil,
     }
     if o.note then out[#out + 1] = { text = "     |cff888888“" .. o.note .. "”|r" } end
   end
@@ -165,7 +170,7 @@ function build.eventos(d, online)
       header = true,
     }
     for _, s in ipairs(e.signups) do
-      local m = { full = s.name, whisper = s.whisper, name = s.name }
+      local m = { full = s.name, name = s.name }
       local item = Person(m, online, (ROLE[s.role] or "") .. (s.rsvp == "talvez" and " · talvez" or ""))
       item.text = "   " .. item.text
       out[#out + 1] = item
@@ -187,6 +192,14 @@ local function Whisper(target)
 end
 J.Whisper = Whisper
 
+--- Convida para o grupo (o jogo responde no chat se não der).
+local function Invite(target)
+  if type(target) ~= "string" or target == "" or (ns.Busy and ns.Busy()) then return end
+  local invite = (C_PartyInfo and C_PartyInfo.InviteUnit) or InviteUnit
+  if invite then pcall(invite, target) end
+end
+J.Invite = Invite
+
 local function Draw()
   for i = 1, ROWS do
     local r, item = rows[i], items[offset + i]
@@ -194,6 +207,8 @@ local function Draw()
       r.text:SetText(item.text)
       r.button.target = item.whisper
       if item.whisper then r.button:Show() else r.button:Hide() end
+      r.invite.target = item.invite
+      if item.invite then r.invite:Show() else r.invite:Hide() end
       r:Show()
     else
       r:Hide()
@@ -208,6 +223,7 @@ function J.Refresh()
     if b.key == tab then b:LockHighlight() else b:UnlockHighlight() end
   end
   if tab == "profissoes" then search:Show() hint:Show() else search:Hide() hint:Hide() end
+  myFull = G.MyName()
   if not d then
     title:SetText("Guilda")
     items = { { text = "|cffaaaaaaSem os dados da guilda (" .. tostring(why) .. ").|r" },
@@ -220,7 +236,8 @@ function J.Refresh()
     items = ok and list or { { text = "|cffff6060Não deu para montar esta aba: " .. tostring(list) .. "|r" } }
     local age = d.at and (time() - d.at) or nil
     local stale = age and age > 2 * 86400 and "  |cffffd200(antigos: saia do jogo ou dê /reload com o \"Enviar do PC\" ligado)|r" or ""
-    footer:SetText(("Dados do site de %s (Brasília) · %d membros, %d receitas%s"):format(G.When(d.at), #d.members, d.recipeCount, stale))
+    local via = (d.from == "repasse" and d.by) and (" · repassados por " .. d.by) or ""
+    footer:SetText(("Dados do site de %s (Brasília)%s · %d membros, %d receitas%s"):format(G.When(d.at), via, #d.members, d.recipeCount, stale))
   end
   offset = math.max(0, math.min(offset, #items - ROWS))
   Draw()
@@ -301,7 +318,7 @@ local function Build()
     r:SetPoint("TOPLEFT", 14, -88 - (i - 1) * ROW_H)
     r.text = r:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     r.text:SetPoint("LEFT", 4, 0)
-    r.text:SetPoint("RIGHT", -100, 0)
+    r.text:SetPoint("RIGHT", -172, 0)
     r.text:SetJustifyH("LEFT")
     if r.text.SetWordWrap then r.text:SetWordWrap(false) end
     r.button = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
@@ -309,6 +326,11 @@ local function Build()
     r.button:SetPoint("RIGHT", -2, 0)
     r.button:SetText("Sussurrar")
     r.button:SetScript("OnClick", function(self) Whisper(self.target) end)
+    r.invite = CreateFrame("Button", nil, r, "UIPanelButtonTemplate")
+    r.invite:SetSize(70, 20)
+    r.invite:SetPoint("RIGHT", r.button, "LEFT", -2, 0)
+    r.invite:SetText("Convidar")
+    r.invite:SetScript("OnClick", function(self) Invite(self.target) end)
     rows[i] = r
   end
 

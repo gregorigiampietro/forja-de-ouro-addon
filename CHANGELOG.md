@@ -1,5 +1,17 @@
 # Versões
 
+## 1.4.0 (17/12/2026)
+
+- Correção: a janela da guilda não achava ninguém online. No Forever, o roster traz o nome completo com espaço
+  ("Tião Grandão"), e a 1.3.0 procurava "Tião-Grandão". O Sussurrar também usava esse nome errado. Agora os dois usam o
+  nome como o jogo mostra.
+- Correção: as encomendas "para você" dependiam só do primeiro nome; agora o addon reconhece o seu personagem pelo
+  GUID (o mesmo id do site).
+- Novo: botão Convidar na janela da guilda, para quem está online.
+- Novo: repasse entre os addons da guilda. Quem tem os dados do site os repassa, pelo canal da guilda, ao addon de quem
+  não tem (mensagens de addon, que ninguém vê no chat). Só aceita dados da sua guilda e mais novos que os seus; nada em
+  luta. `/forja repasse off` desliga; o `/forja` mostra a situação.
+
 ## 1.3.0 (16/12/2026)
 
 - Novo: janela da guilda, com `/forja guilda`. Mostra os dados da guilda que o site Forja de Ouro grava na pasta

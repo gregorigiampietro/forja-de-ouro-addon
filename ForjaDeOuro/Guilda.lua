@@ -1,7 +1,12 @@
 -- Forja de Ouro: dados da guilda no jogo. O site grava a pasta ForjaDeOuro_Guilda (pelo vigia do PC ou pelo
 -- "Enviar do PC" dos amigos) com um único texto, ForjaDeOuro_GuildaDados: membros, profissões e receitas,
--- encomendas abertas e próximos eventos. Aqui esse texto é lido (nunca executado) e juntado ao roster do jogo,
--- que diz quem está online. A janela fica em GuildaJanela.lua e abre com /forja guilda.
+-- encomendas abertas e próximos eventos. Quem não tem a pasta recebe o mesmo texto do addon de um colega
+-- (Repasse.lua, guardado em ForjaDeOuroRepasse); vale o mais novo dos dois. Aqui esse texto é lido (nunca
+-- executado) e juntado ao roster do jogo, que diz quem está online. A janela fica em GuildaJanela.lua e abre com
+-- /forja guilda.
+--
+-- Nomes no Forever (sonda de 16/12): o roster, o remetente das mensagens e o sussurro usam o nome completo com
+-- espaço ("Tião Grandão"); o GUID traz o id do personagem na API em hexadecimal.
 --
 -- Nada aqui roda sozinho: só quando você abre a janela, e nunca em luta nem sob as restrições do jogo.
 --
@@ -40,7 +45,11 @@ local function Split(s, sep)
     i = j + #sep
   end
 end
-local function N(v) return tonumber(v) end
+-- Número só de dígitos (até 12): "nan", "inf", "1e30" ou "0x10" de um texto estranho viram "sem valor"
+local function N(v)
+  if type(v) ~= "string" or #v > 12 or not v:match("^%d+$") then return nil end
+  return tonumber(v)
+end
 local function S(v) if v ~= nil and v ~= "" then return v end end
 
 --- Lê o texto dos dados. Devolve a tabela, ou nil e o motivo.
@@ -65,10 +74,10 @@ function G.Parse(text)
         site = f[9] == "1", login = N(f[10]), profs = {}, recipeCount = 0,
       }
       for id, skill, max in (f[11] or ""):gmatch("(%d+):(%d*):(%d*)") do
-        m.profs[#m.profs + 1] = { id = tonumber(id), skill = tonumber(skill), max = tonumber(max) }
+        if N(id) then m.profs[#m.profs + 1] = { id = N(id), skill = N(skill), max = N(max) } end
       end
       m.full = m.surname and (m.name .. " " .. m.surname) or m.name
-      m.whisper = m.surname and (m.name .. "-" .. m.surname) or m.name
+      m.whisper = m.full
       if m.idx and not d.byIdx[m.idx] then
         d.byIdx[m.idx] = m
         d.members[#d.members + 1] = m
@@ -77,16 +86,18 @@ function G.Parse(text)
       local idx = N(f[2])
       local m = idx and d.byIdx[idx]
       if m then
-        for spell in (f[4] or ""):gmatch("%d+") do
-          spell = tonumber(spell)
-          local list = d.recipes[spell]
-          if not list then
-            list = {}
-            d.recipes[spell] = list
-            d.recipeCount = d.recipeCount + 1
+        for digits in (f[4] or ""):gmatch("%d+") do
+          local spell = N(digits)
+          if spell then
+            local list = d.recipes[spell]
+            if not list then
+              list = {}
+              d.recipes[spell] = list
+              d.recipeCount = d.recipeCount + 1
+            end
+            list[#list + 1] = idx
+            m.recipeCount = m.recipeCount + 1
           end
-          list[#list + 1] = idx
-          m.recipeCount = m.recipeCount + 1
         end
       end
     elseif k == "O" then
@@ -112,19 +123,37 @@ function G.Parse(text)
   return d
 end
 
+--- A hora (do site) em que um texto de dados foi gerado, lida só da primeira linha. Nil se não for um texto válido.
+function G.TextAt(text)
+  if type(text) ~= "string" or Secret(text) then return nil end
+  local version, at = text:match("^V\t(%d+)\t[^\t\n]*\t[^\t\n]*\t(%d+)")
+  return version == "1" and tonumber(at) or nil
+end
+
+--- O texto dos dados mais novo e de onde veio: "pasta" (gravado pelo site) ou "repasse" (de um colega), e quem mandou.
+function G.Text()
+  local file = ForjaDeOuro_GuildaDados
+  if type(file) ~= "string" or Secret(file) then file = nil end
+  local r = ForjaDeOuroRepasse
+  local relay = type(r) == "table" and type(r.dados) == "string" and not Secret(r.dados) and r.dados or nil
+  if relay and (not file or (G.TextAt(relay) or 0) > (G.TextAt(file) or 0)) then return relay, "repasse", r.de end
+  return file, file and "pasta" or nil
+end
+
 local cachedText, cachedData, cachedWhy
---- Os dados da pasta ForjaDeOuro_Guilda (lidos uma vez por texto). Nil e o motivo quando não há.
+--- Os dados da guilda (lidos uma vez por texto). Nil e o motivo quando não há.
 function G.Data()
-  local text = ForjaDeOuro_GuildaDados
+  local text, from, by = G.Text()
   if text == nil then return nil, "sem dados" end
   if text ~= cachedText then
     cachedText = text
     cachedData, cachedWhy = G.Parse(text)
   end
+  if cachedData then cachedData.from, cachedData.by = from, type(by) == "string" and by or nil end
   return cachedData, cachedWhy
 end
 
---- Quem está no roster do jogo agora (online e zona), pelo nome em minúsculas, com e sem o "-sobrenome".
+--- Quem está no roster do jogo agora (online e zona), pelo nome completo em minúsculas ("tião grandão").
 --- Vazio fora de guilda, em luta ou se o jogo não responder.
 function G.Online()
   local out = {}
@@ -139,10 +168,7 @@ function G.Online()
         online = not Secret(online) and online == true,
         zone = (type(zone) == "string" and not Secret(zone) and zone ~= "") and zone or nil,
       }
-      local key = name:lower()
-      out[key] = info
-      local short = key:match("^([^%-]+)%-")
-      if short and out[short] == nil then out[short] = info end
+      out[name:lower()] = info
     end
   end
   return out
@@ -150,16 +176,36 @@ end
 
 --- O que o roster do jogo diz de um membro (ou nil).
 function G.OnlineOf(online, m)
-  if not m then return nil end
-  return (m.whisper and online[m.whisper:lower()]) or (m.name and online[m.name:lower()]) or nil
+  if not m or type(m.full) ~= "string" then return nil end
+  return online[m.full:lower()]
 end
 
---- O membro que é este personagem (pelo nome), ou nil.
+--- O id deste personagem na API, que o jogo põe no GUID em hexadecimal ("Player-6925-05D78E9A" → 98012826).
+function G.MyCharId()
+  local ok, guid = pcall(UnitGUID, "player")
+  if not ok or type(guid) ~= "string" or Secret(guid) then return nil end
+  local hex = guid:match("^Player%-%d+%-(%x+)$")
+  return hex and tonumber(hex, 16) or nil
+end
+
+--- O nome completo deste personagem, como o roster e o chat mostram ("Tião Grandão"), ou nil.
+function G.MyName()
+  local ok, full = pcall(GetUnitName or error, "player", true)
+  if ok and type(full) == "string" and not Secret(full) and full ~= "" then return full end
+end
+
+--- O membro que é este personagem: pelo id do GUID; sem ele, pelo nome completo. Nil se não estiver nos dados.
 function G.Me(d)
-  local ok, me = pcall(UnitName, "player")
-  if not ok or type(me) ~= "string" or Secret(me) then return nil end
+  local id = G.MyCharId()
+  if id then
+    for _, m in ipairs(d.members) do
+      if m.id == id then return m end
+    end
+  end
+  local full = G.MyName()
+  if not full then return nil end
   for _, m in ipairs(d.members) do
-    if m.name == me then return m end
+    if m.full == full then return m end
   end
 end
 
@@ -217,7 +263,7 @@ end
 
 --- Dia e hora de Brasília (−03:00, sem horário de verão) de uma hora do site.
 function G.When(t)
-  if type(t) ~= "number" then return "?" end
+  if type(t) ~= "number" or t < 0 or t > 4102444800 then return "?" end -- (até 2100: o jogo no Windows não passa de 3000)
   local days = { "dom", "seg", "ter", "qua", "qui", "sex", "sáb" }
   local wday = tonumber(date("!%w", t - 3 * 3600)) or 0
   return days[wday + 1] .. " " .. date("!%d/%m %H:%M", t - 3 * 3600)

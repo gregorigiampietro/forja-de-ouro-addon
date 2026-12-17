@@ -61,6 +61,9 @@ function W.new(opts)
   env.InCombatLockdown = function() return w.combat end
   env.UnitGUID = function(unit) if unit == "player" then return w.guid end end
   env.UnitName = function(unit) if unit == "player" then return w.name end end
+  -- No Forever o nome completo vem com espaço ("Tião Xamã"), como no roster e no remetente das mensagens
+  w.fullName = "Tião Xamã"
+  env.GetUnitName = function(unit, withServer) if unit == "player" then return withServer and w.fullName or w.name end end
   env.UnitFactionGroup = function(unit) if unit == "player" then return w.faction, w.faction end end
 
   -- Frases do jogo para os assuntos das cartas do leilão (cliente em inglês)
@@ -147,6 +150,7 @@ function W.new(opts)
   env.Enum = {
     AddOnRestrictionType = { Combat = 0, Chat = 1, Map = 2, Encounter = 3, ChallengeMode = 4, PvPMatch = 5 },
     PlayerInteractionType = { Banker = 8, GuildBanker = 10, MailInfo = 17 },
+    SendAddonMessageResult = { Success = 0, InvalidPrefix = 1, InvalidMessage = 2, AddonMessageThrottle = 3, ChannelThrottle = 8 },
   }
   env.C_RestrictedActions = {
     IsAddOnRestrictionActive = function(kind) return w.restriction[kind] == true end,
@@ -243,6 +247,29 @@ function W.new(opts)
   end
   env.C_GuildInfo = { GuildRoster = function() count("GuildRoster") end }
   env.ChatFrame_SendTell = function(target) w.tells[#w.tells + 1] = target end
+  w.invites = {}
+  env.C_PartyInfo = { InviteUnit = function(target) w.invites[#w.invites + 1] = target end }
+  -- Mensagens entre addons: as enviadas ficam em `w.sent` ({prefixo, texto, canal, hora}); `w.throttle` = quantas das
+  -- próximas o jogo recusa por limite; `w.chatLock` = trava do chat. `w.hear` entrega uma mensagem de um colega.
+  w.sent, w.prefixes, w.throttle, w.chatLock = {}, {}, 0, false
+  env.C_ChatInfo = {
+    RegisterAddonMessagePrefix = function(prefix)
+      if #prefix > 16 then error("prefixo longo demais") end
+      w.prefixes[prefix] = true
+      return 0
+    end,
+    SendAddonMessage = function(prefix, text, channel)
+      if not w.prefixes[prefix] then return 1 end
+      if type(text) ~= "string" or #text > 255 or text:find("%z") then error("mensagem inválida para o jogo") end
+      if w.throttle > 0 then
+        w.throttle = w.throttle - 1
+        return 3
+      end
+      w.sent[#w.sent + 1] = { prefix = prefix, text = text, channel = channel, at = w.clock }
+      return 0
+    end,
+    InChatMessagingLockdown = function() return w.chatLock end,
+  }
   -- Banco da guilda: `w.bank` = { money, tab (aberta), tabs = { [aba] = { name, viewable, slots = { [slot] = { item, qtd } } } },
   -- log = { [aba] = { {tipo, quem, item, qtd, anos, meses, dias, horas}, ... } }, moneyLog = { {tipo, quem, cobre, a, m, d, h} } }
   w.guildName = "Special Grade"
@@ -270,6 +297,11 @@ function W.new(opts)
   end
   env.GetNumGuildBankMoneyTransactions = function() return #w.bank.moneyLog end
   env.GetGuildBankMoneyTransaction = function(i) return unpack(w.bank.moneyLog[i]) end
+
+  --- Uma mensagem de addon chega de um colega (no canal da guilda, por padrão).
+  function w.hear(prefix, text, sender, channel)
+    w.fire("CHAT_MSG_ADDON", prefix, text, channel or "GUILD", sender)
+  end
 
   --- Dispara um evento do jogo para quem o registrou.
   function w.fire(event, ...)
@@ -348,6 +380,7 @@ function W.new(opts)
     end
     w.private = private
     env.ForjaDeOuroDB = w.saved
+    env.ForjaDeOuroRepasse = opts.savedChar
     w.fire("ADDON_LOADED", "ForjaDeOuro")
     return w
   end

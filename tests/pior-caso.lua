@@ -55,6 +55,7 @@ end
 w.saved = {
   version = 2, addon = "1.2.0", chars = chars,
   erro = { msg = ("x"):rep(300), at = now, addon = "1.2.0" },
+  repasseOff = true, repasseErr = { msg = ("x"):rep(300), at = now, addon = "1.4.0" },
   ah = {
     v = 1, who = who, side = side, a = a, m = m,
     list = perChar, listN = perChar, mail = perChar, mailN = perChar,
